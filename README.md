@@ -188,10 +188,10 @@ Both the Flask (`k8s/flask-deployment.yaml`) and MongoDB (`k8s/mongo-statefulset
    Under sustained load, `flask-app` scaled from `2` -> `3` -> `5` replicas (`maxReplicas`), bringing CPU utilization down from `104%/70%` to `68%/70%`. Once `load-generator` was deleted, `flask-hpa` began scaling back down.
 
    **HPA Scaling Screenshots**:
-   - `kubectl get hpa -w`:
-     ![HPA scaling watch output](screenshots/hpa-scaling.png)
-   - `kubectl get pods` at 5 replicas:
-     ![HPA scaled Flask pods](screenshots/hpa-pods.png)
+   - **HPA holding 5 replicas under load**:
+     ![HPA holding 5 replicas under load](screenshots/hpa-scaling.png)
+   - **Five Flask pods during the load test**:
+     ![Five Flask pods during the load test](screenshots/hpa-pods.png)
 
 ### C. Issues Encountered & Resolutions
 1. **Single-worker load generator did not trigger HPA**: A single sequential `wget` loop only generated `1m–2m` CPU per pod (`0%/70%` in HPA) because `GET /` is lightweight. Switching to 20 concurrent background `wget` loops pushed CPU to `105%/70%` and triggered scaling.

@@ -13,7 +13,7 @@ This project deploys a Python Flask application connected to an authenticated Mo
 ├── k8s/
 │   ├── mongo-secret.yaml      # MongoDB root credentials
 │   ├── mongo-pv-pvc.yaml      # PersistentVolume and PersistentVolumeClaim
-│   ├── mongo-service.yaml     # Internal ClusterIP service for MongoDB
+│   ├── mongo-service.yaml     # Headless internal Service for MongoDB StatefulSet
 │   ├── mongo-statefulset.yaml # MongoDB StatefulSet with auth & persistence
 │   ├── flask-deployment.yaml  # Flask Deployment (2 replicas)
 │   ├── flask-service.yaml     # External NodePort service for Flask
@@ -23,37 +23,37 @@ This project deploys a Python Flask application connected to an authenticated Mo
 
 ---
 
-## 1. Build and Push the Docker Image
-
-### Build locally
-```bash
-docker build -t flask-mongodb-app:latest .
-```
-
-### Tag and push to Docker Hub (optional for remote pull)
-Replace `<your-dockerhub-username>` with your Docker Hub username:
-```bash
-docker login
-docker tag flask-mongodb-app:latest <your-dockerhub-username>/flask-mongodb-app:latest
-docker push <your-dockerhub-username>/flask-mongodb-app:latest
-```
-If you push to Docker Hub, update `image:` in `k8s/flask-deployment.yaml` to `<your-dockerhub-username>/flask-mongodb-app:latest`.
-
-### Or load directly into Minikube (no registry push needed)
-```bash
-minikube image load flask-mongodb-app:latest
-```
-Because `k8s/flask-deployment.yaml` sets `imagePullPolicy: IfNotPresent`, Kubernetes will use the locally loaded image.
-
----
-
-## 2. Deploy on Minikube
+## 1. Build the Docker Image & Start Minikube
 
 1. **Start Minikube and enable Metrics Server** (required for HPA):
    ```bash
    minikube start
    minikube addons enable metrics-server
    ```
+
+2. **Build the Docker image**:
+   ```bash
+   docker build -t flask-mongodb-app:latest .
+   ```
+
+3. **Load the image into Minikube (required for local deployment)** — or push to Docker Hub:
+   - **Option A — Load directly into Minikube** (matches `imagePullPolicy: IfNotPresent` in `k8s/flask-deployment.yaml`):
+     ```bash
+     minikube image load flask-mongodb-app:latest
+     ```
+   - **Option B — Push to Docker Hub**:
+     ```bash
+     docker login
+     docker tag flask-mongodb-app:latest <your-dockerhub-username>/flask-mongodb-app:latest
+     docker push <your-dockerhub-username>/flask-mongodb-app:latest
+     ```
+     *(If using Docker Hub, update `image:` in `k8s/flask-deployment.yaml` to `<your-dockerhub-username>/flask-mongodb-app:latest`.)*
+
+---
+
+## 2. Deploy on Minikube
+
+1. **Set your MongoDB password** in `k8s/mongo-secret.yaml` by replacing `<YOUR_MONGO_PASSWORD>` with a strong password of your choice.
 
 2. **Important Note on MongoDB Initialization**:
    MongoDB's `MONGO_INITDB_ROOT_USERNAME` and `MONGO_INITDB_ROOT_PASSWORD` environment variables **only take effect when the `/data/db` directory is empty** (first initialization). If you previously ran MongoDB against `/mnt/data/mongodb` on the Minikube node without authentication, clear that directory before deploying:
@@ -91,7 +91,7 @@ Kubernetes runs an internal DNS server (**CoreDNS**) in the `kube-system` namesp
 ```
 
 - When pods in the **same namespace** (e.g., `default`) communicate, they can use the short service name directly: `mongodb-service`.
-- CoreDNS resolves `mongodb-service` to the `ClusterIP` of the MongoDB Service, which then load-balances traffic to the backing `mongodb-0` pod on port `27017`.
+- Because `mongodb-service` is configured as a **headless Service** (`clusterIP: None`) for the `StatefulSet`, CoreDNS resolves `mongodb-service` (and the stable pod DNS `mongodb-0.mongodb-service.default.svc.cluster.local`) directly to the `mongodb-0` pod IP on port `27017`, without proxying through a virtual ClusterIP.
 - In `k8s/flask-deployment.yaml`, the Flask pods receive:
   - `MONGO_HOST=mongodb-service`
   - `MONGO_PORT=27017`
@@ -118,7 +118,7 @@ Both the Flask (`k8s/flask-deployment.yaml`) and MongoDB (`k8s/mongo-statefulset
 | Component | Choice | Alternatives Considered | Why This Choice |
 | :--- | :--- | :--- | :--- |
 | **MongoDB Workload** | `StatefulSet` | `Deployment` | Databases require stable network identities (`mongodb-0`), ordered startup/shutdown, and predictable persistent storage binding. A `Deployment` treats pods as stateless and interchangeable. |
-| **MongoDB Service** | `ClusterIP` | `NodePort`, `LoadBalancer` | The assignment requires MongoDB to be accessible **only within the cluster**. `ClusterIP` exposes the database exclusively on an internal cluster IP. |
+| **MongoDB Service** | Headless `ClusterIP` (`clusterIP: None`) | Standard `ClusterIP`, `NodePort`, `LoadBalancer` | The assignment requires MongoDB to be accessible **only within the cluster**, and a `StatefulSet` pairs with a headless Service (`clusterIP: None`) so CoreDNS resolves directly to stable pod DNS/IP (`mongodb-0.mongodb-service`). |
 | **Flask Service** | `NodePort` | `ClusterIP`, `LoadBalancer`, `Ingress` | `NodePort` works out of the box on Minikube (`minikube service flask-service`) without needing an external cloud load balancer or extra Ingress controller setup, while exposing the app both internally and from the host machine. |
 | **Credentials** | Kubernetes `Secret` | Plain env vars in YAML, `ConfigMap` | `Secret` decouples sensitive credentials from pod specs and avoids committing plain credentials directly inside Deployment/StatefulSet definitions. |
 | **Storage** | `PersistentVolume` (`hostPath`) + `PersistentVolumeClaim` | `emptyDir`, dynamic `StorageClass` | `emptyDir` loses data when a pod restarts. An explicit `PV` + `PVC` directly satisfies the assignment requirement and persists `/data/db` across pod deletions on Minikube. |

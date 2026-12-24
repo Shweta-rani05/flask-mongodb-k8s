@@ -141,6 +141,12 @@ Both the Flask (`k8s/flask-deployment.yaml`) and MongoDB (`k8s/mongo-statefulset
    [{"sampleKey":"sampleValue"}]
    ```
 
+   **Browser Screenshots**:
+   - `GET /`:
+     ![Flask root endpoint](screenshots/flask-root.png)
+   - `GET /data`:
+     ![Flask data endpoint](screenshots/flask-data.png)
+
 2. **Tested persistence across MongoDB pod deletion**:
    ```powershell
    kubectl delete pod mongodb-0

@@ -187,6 +187,9 @@ Both the Flask (`k8s/flask-deployment.yaml`) and MongoDB (`k8s/mongo-statefulset
    ```
    Under sustained load, `flask-app` scaled from `2` -> `3` -> `5` replicas (`maxReplicas`), bringing CPU utilization down from `104%/70%` to `68%/70%`. Once `load-generator` was deleted, `flask-hpa` began scaling back down.
 
+   **Scaled Pods Screenshot (`kubectl get pods` at 5 replicas)**:
+   ![HPA scaled Flask pods](screenshots/hpa-pods.png)
+
 ### C. Issues Encountered & Resolutions
 1. **Single-worker load generator did not trigger HPA**: A single sequential `wget` loop only generated `1m–2m` CPU per pod (`0%/70%` in HPA) because `GET /` is lightweight. Switching to 20 concurrent background `wget` loops pushed CPU to `105%/70%` and triggered scaling.
 2. **Brief `Connection refused` during pod scale-up**: When HPA spun up new `flask-app` replicas, `wget` briefly received `wget: can't connect to remote host (10.104.122.176): Connection refused` because Kubernetes routed traffic to the new pods before Flask finished binding to port `5000`. Adding `readinessProbe` and `livenessProbe` (`httpGet` on `/` port `5000`) to `k8s/flask-deployment.yaml` resolved this so new pods only receive traffic once ready.

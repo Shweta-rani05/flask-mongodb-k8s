@@ -187,6 +187,8 @@ Both the Flask (`k8s/flask-deployment.yaml`) and MongoDB (`k8s/mongo-statefulset
    ```
    Under sustained load, `flask-app` scaled from `2` -> `3` -> `5` replicas (`maxReplicas`), bringing CPU utilization down from `104%/70%` to `68%/70%`. Once `load-generator` was deleted, `flask-hpa` began scaling back down.
 
+   The screenshots below are from a second, later load test run.
+
    **HPA Scaling Screenshots**:
    - **HPA holding 5 replicas under load**:
      ![HPA holding 5 replicas under load](screenshots/hpa-scaling.png)
